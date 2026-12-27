@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"github.com/elastic/go-elasticsearch/v8"
 	"github.com/elastic/go-elasticsearch/v8/esapi"
 	"github.com/gazebo-web/fuel-server/bundles/models"
@@ -289,20 +290,23 @@ func connectToElasticSearch(ctx context.Context) error {
 	}
 	defer res.Body.Close()
 
-	// Check response status
+	// Check response status. This runs at startup, so an error answer (eg. a
+	// 401 for bad credentials) must be returned, never crash the server.
 	if res.IsError() {
 		gz.LoggerFromContext(ctx).Error("Elastic search error:", res.String())
+		return fmt.Errorf("elastic search info request failed: %s", res.Status())
 	}
 
 	// Deserialize the response into a map.
 	if err := json.NewDecoder(res.Body).Decode(&response); err != nil {
 		gz.LoggerFromContext(ctx).Error("Error parsing the response body:", err)
+		return err
 	}
 
 	// Print client and server version numbers.
+	version, _ := response["version"].(map[string]interface{})
 	gz.LoggerFromContext(ctx).Info("Elastic Search Client:", elasticsearch.Version)
-	gz.LoggerFromContext(ctx).Info("Elastic Search Server:",
-		response["version"].(map[string]interface{})["number"])
+	gz.LoggerFromContext(ctx).Info("Elastic Search Server:", version["number"])
 
 	return nil
 }
